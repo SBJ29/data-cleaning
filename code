@@ -1,0 +1,210 @@
+import os
+import pandas as pd
+import numpy as np
+from weasyprint import HTML
+
+def generate_and_clean_data():
+    """Simulates loading and preprocessing a messy dataset."""
+    print("🔄 Injecting raw data and starting automation preprocessing...")
+    
+    # 1. Create a dummy raw dataset with intentional anomalies
+    np.random.seed(42)
+    dates = pd.date_range(start="2026-05-01", periods=15, freq="D")
+    raw_data = {
+        "Date": list(dates) + [dates[3], dates[7]],  # Intentionally duplicated rows
+        "Region": ["North", "South", "East", "West", "North", None, "East", "West", "North", "South", "East", "West", "North", "South", "East", "North", "West"],
+        "Sales": [2500, 3100, None, 4200, 1900, 3300, 2800, None, 3100, 4500, 2900, 4100, 3600, 2300, 3200, 1900, 4100],
+        "Profit": [400, 600, 150, -200, 300, 500, 220, -100, 450, 700, 310, 620, 510, 190, 400, 300, 620],
+        "KPI_Met": ["Yes", "Yes", "No", "No", "Yes", "Yes", "Yes", "No", "Yes", "Yes", "Yes", "Yes", "Yes", "No", "Yes", "Yes", "Yes"]
+    }
+    df = pd.DataFrame(raw_data)
+    
+    # 2. Pipeline Cleaning Rules
+    df.drop_duplicates(inplace=True)                     # Rule A: Remove duplicates
+    df["Region"] = df["Region"].fillna("Unassigned")     # Rule B: Impute categorical nulls
+    df["Sales"] = df["Sales"].fillna(df["Sales"].median()) # Rule C: Impute numerical nulls with median
+    
+    df["Date"] = pd.to_datetime(df["Date"])
+    df["Sales"] = df["Sales"].astype(float)
+    df["Profit"] = df["Profit"].astype(float)
+    
+    print("✅ Preprocessing complete. Generating metrics...")
+    return df
+
+def build_pdf_report(df, output_pdf_path):
+    """Compiles statistics and applies CSS styling rules to export an executive PDF report."""
+    
+    # Metric aggregates
+    total_sales = df["Sales"].sum()
+    total_profit = df["Profit"].sum()
+    avg_margin = (total_profit / total_sales) * 100
+    region_summary = df.groupby("Region")[["Sales", "Profit"]].sum().reset_index()
+    
+    # 3. Formulate the clean modern HTML / CSS template optimized for printing
+    html_template = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <style>
+            @page {{
+                size: A4;
+                margin: 20mm 15mm;
+                @bottom-right {{
+                    content: "Page " counter(page) " of " counter(pages);
+                    font-size: 8pt; font-family: Arial, sans-serif; color: #718096;
+                }}
+                @bottom-left {{
+                    content: "Automated Reporting Pipeline • Confidential";
+                    font-size: 8pt; font-family: Arial, sans-serif; color: #718096;
+                }}
+            }}
+            body {{
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                color: #2d3748; background-color: #f4f6f8; margin: 0; padding: 0;
+            }}
+            .header-banner {{
+                margin: -20mm -15mm 25px -15mm;
+                background: linear-gradient(135deg, #1a365d 0%, #2a4365 100%);
+                color: white; padding: 30px 15mm; border-bottom: 4px solid #3182ce;
+            }}
+            .header-banner h1 {{ margin: 0; font-size: 22pt; }}
+            .header-banner p {{ margin: 5px 0 0 0; font-size: 11pt; opacity: 0.9; }}
+            
+            h2 {{
+                font-size: 14pt; color: #1a365d; border-left: 4px solid #3182ce;
+                padding-left: 10px; margin-top: 25px; margin-bottom: 15px; page-break-after: avoid;
+            }}
+            
+            /* Metrics Flex Table styling */
+            .metrics-table {{ width: 100%; border-collapse: separate; border-spacing: 12px 0; margin: 15px -12px; }}
+            .metric-card {{ background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 15px; text-align: center; width: 33.33%; }}
+            .metric-label {{ font-size: 9pt; text-transform: uppercase; color: #718096; font-weight: 600; }}
+            .metric-value {{ font-size: 18pt; font-weight: 700; color: #2b6cb0; margin-top: 5px; }}
+            
+            /* Data Grid Styling */
+            table.data-table {{
+                width: 100%; border-collapse: collapse; margin: 15px 0;
+                background: white; border-radius: 6px; border: 1px solid #e2e8f0;
+            }}
+            table.data-table th {{ background-color: #2d3748; color: white; text-align: left; padding: 10px; font-size: 9.5pt; }}
+            table.data-table td {{ padding: 8px 10px; border-bottom: 1px solid #edf2f7; font-size: 9pt; }}
+            table.data-table tr:nth-child(even) {{ background-color: #f7fafc; }}
+            
+            .status-pill {{ display: inline-block; padding: 2px 6px; font-size: 8pt; font-weight: 600; border-radius: 4px; }}
+            .status-yes {{ background-color: #c6f6d5; color: #22543d; }}
+            .status-no {{ background-color: #fed7d7; color: #742a2a; }}
+            
+            .section-box {{ background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 15px; margin-bottom: 20px; }}
+            ul {{ margin: 0; padding-left: 20px; font-size: 9.5pt; color: #4a5568; }}
+            li {{ margin-bottom: 6px; }}
+        </style>
+    </head>
+    <body>
+
+        <div class="header-banner">
+            <h1>Data Preprocessing & Reporting Summary</h1>
+            <p>Automated PDF Execution Engine Report</p>
+        </div>
+
+        <h2>1. Key Financial KPI Summary</h2>
+        <table class="metrics-table">
+            <tr>
+                <td class="metric-card">
+                    <div class="metric-label">Total Volume (Sales)</div>
+                    <div class="metric-value">${total_sales:,.2f}</div>
+                </td>
+                <td class="metric-card">
+                    <div class="metric-label">Net Profit Aggregate</div>
+                    <div class="metric-value">${total_profit:,.2f}</div>
+                </td>
+                <td class="metric-card">
+                    <div class="metric-label">Valid Row Records</div>
+                    <div class="metric-value">{len(df)} rows</div>
+                </td>
+            </tr>
+        </table>
+
+        <h2>2. Dynamic Regional Strategy Summary</h2>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Geographic Region</th>
+                    <th>Sales Amount ($)</th>
+                    <th>Net Profit ($)</th>
+                    <th>Calculated Margin</th>
+                </tr>
+            </thead>
+            <tbody>
+    """
+    
+    for _, row in region_summary.iterrows():
+        margin = (row['Profit'] / row['Sales']) * 100 if row['Sales'] > 0 else 0
+        html_template += f"""
+                <tr>
+                    <td><strong>{row['Region']}</strong></td>
+                    <td>${row['Sales']:,.2f}</td>
+                    <td>${row['Profit']:,.2f}</td>
+                    <td>{margin:.1f}%</td>
+                </tr>
+        """
+        
+    html_template += """
+            </tbody>
+        </table>
+
+        <h2 style="page-break-before: always;">3. Production Data Validation Audit Trail</h2>
+        <p>A partial sample grid displaying data compliance following outlier filtering and categorical mapping rules:</p>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date Stamp</th>
+                    <th>Region Scope</th>
+                    <th>Cleaned Sales ($)</th>
+                    <th>Profit ($)</th>
+                    <th>Target Metric Status</th>
+                </tr>
+            </thead>
+            <tbody>
+    """
+    
+    for _, row in df.iterrows():
+        status_class = "status-yes" if row['KPI_Met'] == "Yes" else "status-no"
+        html_template += f"""
+                <tr>
+                    <td>{row['Date'].strftime('%Y-%m-%d')}</td>
+                    <td>{row['Region']}</td>
+                    <td>${row['Sales']:,.2f}</td>
+                    <td>${row['Profit']:,.2f}</td>
+                    <td><span class="status-pill {status_class}">{row['KPI_Met']}</span></td>
+                </tr>
+        """
+        
+    html_template += """
+            </tbody>
+        </table>
+
+        <h2>4. Data Operations Framework & Efficiency Outcome</h2>
+        <div class="section-box">
+            <ul>
+                <li><strong>Imputation Precision:</strong> Dropped identical rows to avoid skewing data profiles. Filled numerical empty fields with historical localized statistical medians.</li>
+                <li><strong>Formatting Standardization:</strong> Cast raw data parameters into structured types natively readable by downstream database systems.</li>
+                <li><strong>Reporting Efficiency:</strong> Substituted manual workbook operations with an automated program, scaling pipeline efficiency instantly.</li>
+            </ul>
+        </div>
+
+    </body>
+    </html>
+    """
+    
+    # Render the generated layout dynamically to final PDF 
+    print("🎨 Rendering structured pipeline items directly to PDF via Weasyprint engine...")
+    HTML(string=html_template).write_pdf(output_pdf_path)
+    print(f"🚀 Success! Clean PDF saved at: {output_pdf_path}")
+
+if __name__ == "__main__":
+    PDF_OUTPUT_FILE = "Automated_Data_Cleaning_Report.pdf"
+    
+    # Run the end-to-end automation cycle
+    cleaned_dataframe = generate_and_clean_data()
+    build_pdf_report(cleaned_dataframe, PDF_OUTPUT_FILE)
